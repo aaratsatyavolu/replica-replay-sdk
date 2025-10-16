@@ -1,0 +1,13 @@
+{
+  "name": "replica-replay",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run -w @replica/replay-sdk build && npm run -w ingest-server build",
+    "dev:server": "npm run -w ingest-server dev",
+    "deploy": "./scripts/deploy_cloud_run.sh"
+  }
+}

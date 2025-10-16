@@ -1,0 +1,195 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>Session Replay Viewer</title>
+  <link rel="stylesheet" href="https://unpkg.com/rrweb-player/dist/style.css"/>
+  <style>
+    html, body, #app { height: 100%; margin: 0; padding: 0; }
+    .loading { 
+      display: flex; 
+      justify-content: center; 
+      align-items: center; 
+      height: 100vh; 
+      font-family: Arial, sans-serif;
+      background: #f5f5f5;
+    }
+    .error {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      font-family: Arial, sans-serif;
+      background: #ffe6e6;
+      color: #d00;
+    }
+    .controls {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      background: rgba(255,255,255,0.9);
+      padding: 10px;
+      border-radius: 5px;
+      font-family: Arial, sans-serif;
+      font-size: 12px;
+      z-index: 1000;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="loading" id="loading">
+      <div>
+        <h3>Loading Session Replay...</h3>
+        <p>Fetching session data...</p>
+      </div>
+    </div>
+  </div>
+  
+  <script src="https://unpkg.com/rrweb-player/dist/index.js"></script>
+  <script>
+    async function loadSessionReplay() {
+      try {
+        const pathParts = location.pathname.split('/');
+        const projectKey = pathParts[2];
+        const sessionId = pathParts[3];
+        
+        console.log('Loading session:', { projectKey, sessionId });
+        
+        // Show loading state
+        document.getElementById('loading').innerHTML = `
+          <div>
+            <h3>Loading Session Replay...</h3>
+            <p>Project: ${projectKey}</p>
+            <p>Session: ${sessionId}</p>
+            <p>Fetching signed URLs...</p>
+          </div>
+        `;
+        
+        // Get signed URLs from server
+        const response = await fetch(`/v1/session/${projectKey}/${sessionId}/signed`);
+        
+        if (!response.ok) {
+          throw new Error(`Failed to fetch session data: ${response.status} ${response.statusText}`);
+        }
+        
+        const { parts } = await response.json();
+        console.log('Got signed URLs:', parts.length, 'parts');
+        
+        if (parts.length === 0) {
+          throw new Error('No session data found');
+        }
+        
+        // Show progress
+        document.getElementById('loading').innerHTML = `
+          <div>
+            <h3>Loading Session Replay...</h3>
+            <p>Downloading ${parts.length} data parts...</p>
+          </div>
+        `;
+        
+        // Download all parts and parse events
+        const allEvents = [];
+        for (let i = 0; i < parts.length; i++) {
+          const partUrl = parts[i];
+          console.log(`Downloading part ${i + 1}/${parts.length}:`, partUrl);
+          
+          const partResponse = await fetch(partUrl);
+          if (!partResponse.ok) {
+            throw new Error(`Failed to download part ${i + 1}: ${partResponse.status}`);
+          }
+          
+          const text = await partResponse.text();
+          const lines = text.split('\n').filter(line => line.trim());
+          
+          for (const line of lines) {
+            try {
+              const parsed = JSON.parse(line);
+              if (parsed.e) {
+                allEvents.push(parsed.e);
+              }
+            } catch (e) {
+              console.warn('Failed to parse line:', line);
+            }
+          }
+          
+          // Update progress
+          document.getElementById('loading').innerHTML = `
+            <div>
+              <h3>Loading Session Replay...</h3>
+              <p>Downloaded ${i + 1}/${parts.length} parts</p>
+              <p>Events collected: ${allEvents.length}</p>
+            </div>
+          `;
+        }
+        
+        console.log('Total events collected:', allEvents.length);
+        
+        if (allEvents.length === 0) {
+          throw new Error('No events found in session data');
+        }
+        
+        // Sort events by timestamp
+        allEvents.sort((a, b) => a.timestamp - b.timestamp);
+        
+        // Show final loading
+        document.getElementById('loading').innerHTML = `
+          <div>
+            <h3>Initializing Player...</h3>
+            <p>Events: ${allEvents.length}</p>
+            <p>Duration: ${Math.round((allEvents[allEvents.length - 1].timestamp - allEvents[0].timestamp) / 1000)}s</p>
+          </div>
+        `;
+        
+        // Initialize rrweb player
+        const player = new rrwebPlayer({
+          target: document.getElementById('app'),
+          data: { events: allEvents },
+          props: { 
+            width: window.innerWidth, 
+            height: window.innerHeight,
+            speedOption: [0.5, 1, 1.5, 2],
+            showController: true,
+            tags: {
+              'Project': projectKey,
+              'Session': sessionId,
+              'Events': allEvents.length.toString()
+            }
+          }
+        });
+        
+        // Add session info controls
+        const controls = document.createElement('div');
+        controls.className = 'controls';
+        controls.innerHTML = `
+          <strong>Session Info</strong><br>
+          Project: ${projectKey}<br>
+          Session: ${sessionId}<br>
+          Events: ${allEvents.length}<br>
+          Duration: ${Math.round((allEvents[allEvents.length - 1].timestamp - allEvents[0].timestamp) / 1000)}s
+        `;
+        document.body.appendChild(controls);
+        
+        console.log('✅ Session replay loaded successfully!');
+        
+      } catch (error) {
+        console.error('❌ Failed to load session replay:', error);
+        document.getElementById('app').innerHTML = `
+          <div class="error">
+            <h2>Failed to Load Session Replay</h2>
+            <p><strong>Error:</strong> ${error.message}</p>
+            <p>Check the console for more details.</p>
+            <button onclick="location.reload()" style="padding: 10px 20px; margin: 10px; font-size: 16px;">
+              Retry
+            </button>
+          </div>
+        `;
+      }
+    }
+    
+    // Start loading when page loads
+    loadSessionReplay();
+  </script>
+</body>
+</html>
