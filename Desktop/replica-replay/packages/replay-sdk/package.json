@@ -1,17 +1,28 @@
 {
-  "name": "@replica/replay-sdk",
-  "version": "0.1.0",
-  "type": "module",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
-  "files": ["dist"],
+  "name": "@replica-replay/core",
+  "version": "1.0.0",
+  "description": "Zero-config session replay and user behavior analytics - no exposed credentials",
+  "main": "src/index.js",
+  "bin": {
+    "replay-setup": "./bin/setup.js"
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "setup": "node bin/setup.js",
+    "postinstall": "echo '\\n🎬 Session Replay installed! Run \"npx replay-setup\" to configure your credentials.\\n'"
   },
+  "keywords": ["analytics", "session-replay", "user-tracking"],
   "dependencies": {
-    "rrweb": "^2.0.0-alpha.4"
+    "inquirer": "^8.2.5",
+    "chalk": "^4.1.2",
+    "ora": "^5.4.1"
   },
-  "devDependencies": {
-    "typescript": "^5.6.0"
-  }
+  "engines": {
+    "node": ">=14.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aaratsatyavolu/replica-replay.git"
+  },
+  "author": "Replica Replay",
+  "license": "MIT"
 }
