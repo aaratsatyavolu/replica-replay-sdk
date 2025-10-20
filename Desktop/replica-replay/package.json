@@ -1,13 +1,27 @@
 {
-  "name": "replica-replay",
-  "private": true,
-  "workspaces": [
-    "packages/*",
-    "apps/*"
-  ],
+  "name": "@replica-replay/core",
+  "version": "1.0.0",
+  "description": "Session replay and user behavior analytics",
+  "main": "src/index.js",
+  "bin": {
+    "replay-setup": "./bin/setup.js"
+  },
   "scripts": {
-    "build": "npm run -w @replica/replay-sdk build && npm run -w ingest-server build",
-    "dev:server": "npm run -w ingest-server dev",
-    "deploy": "./scripts/deploy_cloud_run.sh"
-  }
+    "setup": "node bin/setup.js"
+  },
+  "keywords": ["analytics", "session-replay", "user-tracking"],
+  "dependencies": {
+    "inquirer": "^8.2.5",
+    "chalk": "^4.1.2",
+    "ora": "^5.4.1"
+  },
+  "engines": {
+    "node": ">=14.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aaratsatyavolu/replica-replay-sdk.git"
+  },
+  "author": "Replica Replay",
+  "license": "MIT"
 }

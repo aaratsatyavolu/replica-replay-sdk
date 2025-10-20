@@ -1,175 +1,277 @@
-# Replica Replay (GCS + Supabase + Cloud Run)
+# @replica-replay/core
 
-End-to-end session replay stack:
-- Tiny browser SDK wrapping rrweb → batches + compresses → POST NDJSON to ingest
-- Ingest API (Cloud Run) → stores parts in Google Cloud Storage (GCS)
-- Finalizer writes a per-session row into Supabase Postgres (index with view link)
-- Minimal viewer page that replays from signed URLs
+Session replay and user behavior analytics for web applications.
 
-## Prereqs
-- Node 18+
-- gcloud CLI
-- Supabase project (URL + service role key)
-- A GCS bucket (e.g., `session_replay_storage_replica`)
+## Installation
 
-## 1) Install deps
-```bash
-npm i
-```
-
-## 2) Create Supabase schema
-
-Run `sql/001_init.sql` in Supabase SQL editor.
-
-## 3) Configure env
-
-Copy `.env.example` → `.env` and fill values.
-
-## 4) Local dev (server)
+Install the package directly from Git:
 
 ```bash
-npm run dev:server
+npm install git+https://github.com/aaratsatyavolu/replica-replay-sdk.git
 ```
 
-Server will listen on `http://localhost:8080`
+## Quick Start
 
-## 5) Test end-to-end
-
-Open any test page and paste the one-liner from README bottom (replace endpoint with your local or Cloud Run URL). Click around, close the tab, then call:
+### 1. Run the setup wizard
 
 ```bash
-curl -X POST http://localhost:8080/v1/finalize
+npx replay-setup
 ```
 
-Check Supabase `sessions` table → open the viewer:
+The setup wizard will guide you through:
+- Entering your project key and secret key
+- Selecting your framework (React, Vue, Next.js, or Vanilla JS)
+- Generating integration code
 
+### 2. Add the generated code to your application
+
+The setup wizard will provide framework-specific integration code that you can copy and paste into your application.
+
+## Framework Integration
+
+### React
+
+```javascript
+import { useEffect } from 'react';
+import { initSessionReplay } from '@replica-replay/core';
+
+function App() {
+  useEffect(() => {
+    initSessionReplay({
+      projectKey: 'your-project-key',
+      secretKey: 'your-secret-key'
+    });
+  }, []);
+
+  return <div>Your app content</div>;
+}
 ```
-http://localhost:8080/view/<PROJECT_KEY>/<SESSION_ID>
+
+### Vue.js
+
+```javascript
+import { createApp } from 'vue';
+import { initSessionReplay } from '@replica-replay/core';
+import App from './App.vue';
+
+const app = createApp(App);
+
+initSessionReplay({
+  projectKey: 'your-project-key',
+  secretKey: 'your-secret-key'
+});
+
+app.mount('#app');
 ```
 
-## 6) Deploy to Cloud Run
+### Next.js
 
-Edit and run:
+```javascript
+// pages/_app.js
+import { useEffect } from 'react';
+import { initSessionReplay } from '@replica-replay/core';
 
-```bash
-./scripts/deploy_cloud_run.sh
+export default function App({ Component, pageProps }) {
+  useEffect(() => {
+    initSessionReplay({
+      projectKey: 'your-project-key',
+      secretKey: 'your-secret-key'
+    });
+  }, []);
+
+  return <Component {...pageProps} />;
+}
 ```
 
-## 7) Schedule finalizer
-
-In Cloud Scheduler: every 5 minutes
-
-```
-POST https://<RUN_URL>/v1/finalize
-```
-
-## 8) Customer one-liner (script tag)
-
-Replace the values and share with the customer:
+### Vanilla JavaScript
 
 ```html
-<script>
-!function(w,d,s){
-  w._ReplayConfig = {
-    projectKey: "PK_prod_customer",
-    endpoint: "https://<your-cloud-run-domain>/v1/rrweb",
-    companyName: "Acme Inc"
-  };
-  var el=d.createElement(s); el.src="https://cdn.yourcdn.com/replay.min.js"; el.defer=1;
-  d.head.appendChild(el);
-}(window,document,"script");
+<script type="module">
+  import { initSessionReplay } from '@replica-replay/core';
+  
+  initSessionReplay({
+    projectKey: 'your-project-key',
+    secretKey: 'your-secret-key'
+  });
 </script>
 ```
 
-For npm apps:
+## API Reference
 
-```bash
-npm i @replica/replay-sdk rrweb
+### `initSessionReplay(config)`
+
+Initialize session replay with the given configuration.
+
+**Parameters:**
+- `config.projectKey` (string, required): Your project key
+- `config.secretKey` (string, required): Your secret key
+- `config.serverUrl` (string, optional): Server URL (defaults to production)
+
+**Example:**
+```javascript
+import { initSessionReplay } from '@replica-replay/core';
+
+initSessionReplay({
+  projectKey: 'your-project-key',
+  secretKey: 'your-secret-key'
+});
 ```
 
-```ts
-import { initReplay } from '@replica/replay-sdk';
-initReplay({ projectKey: 'PK_prod_customer', endpoint: 'https://<run>/v1/rrweb', companyName: 'Acme Inc' });
+### `useSessionReplay(config)` (React Hook)
+
+React hook for session replay integration.
+
+**Parameters:**
+- `config` (object): Same as `initSessionReplay`
+
+**Returns:**
+- `isInitialized` (boolean): Whether session replay is initialized
+- `error` (string|null): Any initialization error
+
+**Example:**
+```javascript
+import { useSessionReplay } from '@replica-replay/core';
+
+function App() {
+  const { isInitialized, error } = useSessionReplay({
+    projectKey: 'your-project-key',
+    secretKey: 'your-secret-key'
+  });
+
+  if (error) {
+    console.error('Session replay error:', error);
+  }
+
+  return <div>Session replay: {isInitialized ? 'Active' : 'Inactive'}</div>;
+}
 ```
 
-## Architecture
+### `SessionReplayPlugin` (Vue Plugin)
 
-### Browser SDK (`packages/replay-sdk`)
-- Wraps rrweb for session recording
-- Batches events and compresses with Brotli
-- Sends NDJSON payloads via sendBeacon/fetch
-- Auto-flushes on page hide/visibility change
+Vue plugin for session replay integration.
 
-### Ingest Server (`apps/ingest-server`)
-- **POST /v1/rrweb**: Accepts compressed event streams
-  - Validates projectKey against Supabase
-  - Writes 5MB chunks to GCS
-  - Tracks session metadata in-memory
-- **POST /v1/finalize**: Moves inactive sessions to Supabase
-- **GET /v1/session/:projectKey/:sessionId/signed**: Returns signed GCS URLs
-- **GET /view/:projectKey/:sessionId**: Serves replay viewer
+**Example:**
+```javascript
+import { createApp } from 'vue';
+import { SessionReplayPlugin } from '@replica-replay/core';
 
-### Storage
-- **GCS**: Event chunks stored as `{projectKey}/dt={date}/sessionId={id}/part-xxxxx.ndjson`
-- **Supabase**: Session metadata and indexing for discovery
+const app = createApp(App);
 
-### Viewer
-- Downloads all session parts via signed URLs
-- Combines and parses NDJSON events
-- Renders with rrweb-player
-
-## Development
-
-### Local Testing
-1. Start server: `npm run dev:server`
-2. Test recording with SDK in browser
-3. Call finalize endpoint to process session
-4. View replay at `/view/{projectKey}/{sessionId}`
-
-### Building
-```bash
-npm run build
-```
-
-### Deployment
-```bash
-./scripts/deploy_cloud_run.sh
+app.use(SessionReplayPlugin, {
+  projectKey: 'your-project-key',
+  secretKey: 'your-secret-key'
+});
 ```
 
 ## Configuration
 
 ### Environment Variables
-- `PORT`: Server port (default: 8080)
-- `GCS_BUCKET`: Storage bucket name
-- `GOOGLE_CLOUD_PROJECT`: GCP project ID
-- `SUPABASE_URL`: Supabase project URL
-- `SUPABASE_SERVICE_ROLE_KEY`: Supabase service role key
 
-### SDK Options
-- `projectKey`: Company identifier
-- `endpoint`: Ingest server URL
-- `companyName`: Display name
-- `maskAllInputs`: Mask sensitive inputs (default: true)
-- `flushIntervalMs`: Batch flush interval (default: 4000ms)
-- `maxBatchBytes`: Max batch size (default: 200KB)
+For production deployments, you can use environment variables:
 
-## Production Considerations
+```bash
+# React
+REACT_APP_REPLAY_PROJECT_KEY=your-project-key
+REACT_APP_REPLAY_SECRET_KEY=your-secret-key
 
-1. **Security**: Add HMAC request signatures
-2. **Scaling**: Consider Redis for session state
-3. **Analytics**: Add ClickHouse for querying
-4. **Monitoring**: Add Cloud Monitoring alerts
-5. **Cost**: Monitor GCS and Supabase usage
+# Next.js
+NEXT_PUBLIC_REPLAY_PROJECT_KEY=your-project-key
+NEXT_PUBLIC_REPLAY_SECRET_KEY=your-secret-key
+
+# Vue (Vite)
+VITE_REPLAY_PROJECT_KEY=your-project-key
+VITE_REPLAY_SECRET_KEY=your-secret-key
+```
+
+### Conditional Loading
+
+You can conditionally load session replay based on environment:
+
+```javascript
+// Only load in production
+if (process.env.NODE_ENV === 'production') {
+  initSessionReplay({
+    projectKey: process.env.REACT_APP_REPLAY_PROJECT_KEY,
+    secretKey: process.env.REACT_APP_REPLAY_SECRET_KEY
+  });
+}
+```
+
+## What Gets Recorded
+
+Session replay automatically captures:
+
+- **Page navigation** and URL changes
+- **Mouse clicks** and touch interactions
+- **Scrolling** behavior
+- **Form inputs** and interactions
+- **DOM changes** and mutations
+- **Console errors** and warnings
+- **Network requests** (optional)
+
+## Data Privacy
+
+- **No sensitive data** is recorded by default
+- **Input masking** is applied to password fields
+- **Custom masking** can be configured for sensitive elements
+- **Data is encrypted** in transit and at rest
+- **GDPR compliant** with opt-out capabilities
 
 ## Troubleshooting
 
 ### Common Issues
-- **Unknown project_key**: Ensure company exists in Supabase
-- **GCS permission denied**: Check service account roles
-- **Empty replays**: Verify finalize endpoint is called
-- **CORS errors**: Check Cloud Run CORS settings
 
-### Logs
-- Cloud Run logs: `gcloud logs read --service=rrweb-ingest`
-- Supabase logs: Dashboard → Logs
-- GCS access logs: Cloud Console → Storage → Logging
+**Session replay not initializing:**
+- Check that your project key and secret key are correct
+- Ensure the script is loaded after the DOM is ready
+- Check browser console for error messages
+
+**No data appearing in dashboard:**
+- Verify your keys are valid
+- Check that your website is receiving traffic
+- Ensure ad blockers aren't blocking the script
+
+**Performance concerns:**
+- Session replay is designed to be lightweight
+- Recording only occurs on user interactions
+- Data is batched and sent efficiently
+
+### Debug Mode
+
+Enable debug logging:
+
+```javascript
+initSessionReplay({
+  projectKey: 'your-project-key',
+  secretKey: 'your-secret-key',
+  debug: true
+});
+```
+
+## Migration from Script Tag
+
+If you're currently using the script tag method:
+
+```html
+<!-- Old method -->
+<script src="https://rrweb-ingest-825071668012.us-central1.run.app/s/002/0002/init.js"></script>
+```
+
+You can migrate to the npm package:
+
+```bash
+npm install git+https://github.com/aaratsatyavolu/replica-replay-sdk.git
+npx replay-setup
+```
+
+The npm package provides the same functionality with better integration and framework support.
+
+## Support
+
+- **Documentation**: [GitHub Repository](https://github.com/aaratsatyavolu/replica-replay-sdk)
+- **Issues**: [GitHub Issues](https://github.com/aaratsatyavolu/replica-replay-sdk/issues)
+- **Email**: support@replica-replay.com
+
+## License
+
+MIT License - see [LICENSE](LICENSE) file for details.
