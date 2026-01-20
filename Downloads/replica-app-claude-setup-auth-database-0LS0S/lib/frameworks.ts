@@ -1,0 +1,77 @@
+export const FRAMEWORKS = {
+  next: {
+    name: "Next.js",
+    slug: "nextjs",
+    files: ["next.config.js", "next.config.mjs", "next.config.ts"],
+    dependencies: ["next"],
+    buildCommand: "npm run build",
+    outputDirectory: ".next",
+  },
+  remix: {
+    name: "Remix",
+    slug: "remix",
+    files: ["remix.config.js"],
+    dependencies: ["@remix-run/react"],
+    buildCommand: "npm run build",
+    outputDirectory: "build",
+  },
+  vite: {
+    name: "Vite",
+    slug: "vite",
+    files: ["vite.config.js", "vite.config.ts"],
+    dependencies: ["vite"],
+    buildCommand: "npm run build",
+    outputDirectory: "dist",
+  },
+  cra: {
+    name: "Create React App",
+    slug: "create-react-app",
+    files: [],
+    dependencies: ["react-scripts"],
+    buildCommand: "npm run build",
+    outputDirectory: "build",
+  },
+  nuxt: {
+    name: "Nuxt",
+    slug: "nuxtjs",
+    files: ["nuxt.config.js", "nuxt.config.ts"],
+    dependencies: ["nuxt"],
+    buildCommand: "npm run build",
+    outputDirectory: ".output",
+  },
+  svelte: {
+    name: "SvelteKit",
+    slug: "sveltekit",
+    files: ["svelte.config.js"],
+    dependencies: ["@sveltejs/kit"],
+    buildCommand: "npm run build",
+    outputDirectory: "build",
+  },
+  astro: {
+    name: "Astro",
+    slug: "astro",
+    files: ["astro.config.mjs", "astro.config.js"],
+    dependencies: ["astro"],
+    buildCommand: "npm run build",
+    outputDirectory: "dist",
+  },
+  gatsby: {
+    name: "Gatsby",
+    slug: "gatsby",
+    files: ["gatsby-config.js", "gatsby-config.ts"],
+    dependencies: ["gatsby"],
+    buildCommand: "npm run build",
+    outputDirectory: "public",
+  },
+  static: {
+    name: "Static HTML",
+    slug: null,
+    files: ["index.html"],
+    dependencies: [],
+    buildCommand: null,
+    outputDirectory: ".",
+  },
+} as const;
+
+export type FrameworkKey = keyof typeof FRAMEWORKS;
+export type Framework = (typeof FRAMEWORKS)[FrameworkKey];
